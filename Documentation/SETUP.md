@@ -1,15 +1,14 @@
 # TRUTH//TRAP – Unity Setup
-Recommended editor: Unity 2022.3 LTS, 3D Core. Copy Assets/TRUTHTRAP into a new Unity project. These are source files; Unity must generate/import the scene locally.
-## Generate a playable test arena
-1. Open the project in Unity and wait for scripts to compile.
-2. In the Unity top menu choose **TRUTH-TRAP > Build Playable Arena Scene**.
-3. Open Assets/TRUTHTRAP/Scenes/PrototypeArena.unity and press Play.
-4. The generated arena uses primitive placeholder characters and geometry; replace them with final models and animations later.
-## Controls
-WASD move; mouse look; left mouse fire; Space jump; Left Shift sprint; V switch FPS/TPS; R reload; number keys 1–5 select weapon slots; Escape unlock cursor.
-## Project settings
-Scripts use classic Input Manager. Project Settings > Player > Active Input Handling should be Both or Input Manager (Old).
-## Included systems
-Player movement, health, camera mode switch, configurable weapon loadout with magazines/reload, enemy pursuit prototype, adaptive difficulty component, mission counter, HUD text, campaign progress storage and editor arena builder.
-## Important
-This is not yet the finished commercial game. Final chapters, art assets, animation, audio, touch controls, polished UI, balancing, save flow and Android/Windows builds still need implementation and Unity testing.
+Recommended editor: Unity 2022.3 LTS, 3D Core. Copy Assets/TRUTHTRAP into a new Unity project. These are source scripts, not a complete packaged game.
+## Player
+Create Capsule Player; tag Player; add CharacterController, Health, PlayerMotor. Add child CameraPivot at local (0,1.5,0), put Camera below it, assign CameraPivot to PlayerMotor.
+## Weapon
+Add PlayerWeapon to player/weapon and assign the player camera. Add Health to enemies.
+## Enemy
+Create capsule AI_Scout; add NavMeshAgent, Health, EnemyAI. Bake a NavMesh on the floor. The enemy automatically finds the Player tag.
+## Mission
+Add MissionManager to an empty object. Set Required Enemies. Call RegisterEnemyDefeated() from an enemy death UnityEvent.
+## Input
+The scripts use classic Input Manager. Project Settings > Player > Active Input Handling should be Both or Input Manager (Old).
+## Current status
+The repo is an evolving source-code project. It does not yet contain final art, scenes, animation, sound, campaign levels, touch UI, APK or EXE. Validate in Unity Editor after import.
