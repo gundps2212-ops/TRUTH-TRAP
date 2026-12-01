@@ -40,16 +40,18 @@ public static class UrpWorldBuilder {
   Road(new Vector3(0,0,180),Vector3.right,850,5);Road(new Vector3(0,0,-180),Vector3.right,850,5);
   for(int i=0;i<30;i++){float x=(i%2==0?1:-1)*(20+(i/14)*27),z=-117+(i/2%14)*18;House(x,z,i);}
   for(int i=0;i<24;i++){float x=(i%2==0?1:-1)*(202+(i/12)*28),z=-118+(i/2%12)*21;House(x,z,i+5);}
-  for(int i=0;i<220;i++){
+  for(int i=0;i<320;i++){
    float x=R(-465,465),z=R(-465,465);
    if(RoadDistance(x,z)<12||Mathf.Abs(x)<78&&Mathf.Abs(z)<155||Mathf.Abs(Mathf.Abs(x)-220)<65&&Mathf.Abs(z)<150)continue;
-   if(Mathf.Abs(x)<150&&Mathf.Abs(z)<150)continue;
+   if(Mathf.Abs(x)<150&&Mathf.Abs(z)<150&&Mathf.Abs(x)<80)continue;
    Nature(x,z,i);
   }
   for(int i=0;i<45;i++){float x=R(-455,455),z=R(-455,455);if(RoadDistance(x,z)<10||Mathf.Abs(x)<90&&Mathf.Abs(z)<160)continue;var prop=ArtModel("rock",null,new Vector3(x,H(x,z),z),R(1,3),false);if(prop)prop.transform.rotation=Quaternion.Euler(0,R(0,360),0);}
   var player=new GameObject("Human Player");player.transform.position=new Vector3(0,H(0,0)+1.05f,0);player.tag="Player";
   var cc=player.AddComponent<CharacterController>();cc.height=1.85f;cc.radius=.43f;cc.center=Vector3.zero;cc.stepOffset=.3f;
   var human=player.AddComponent<WorldPlayer>();human.visual=Visual("soldier",player.transform,1.84f,PrimitiveType.Capsule,steel).transform;
+  var hand=human.visual.GetComponentsInChildren<Transform>(true).FirstOrDefault(t=>{string n=t.name.ToLowerInvariant().Replace("_","").Replace(" ","");return n.EndsWith("righthand")||n.EndsWith("handr");});
+  if(hand){var gun=ArtModel("ar",hand,Vector3.zero,.85f,false);if(gun){gun.transform.localRotation=Quaternion.Euler(0,90,0);human.weaponVisual=gun.transform;}}
   var cam=new GameObject("Third Person Camera");cam.tag="MainCamera";cam.transform.position=new Vector3(0,4,-6);
   human.view=cam.AddComponent<Camera>();human.view.farClipPlane=1100;human.view.fieldOfView=65;cam.AddComponent<AudioListener>();cam.AddComponent<UniversalAdditionalCameraData>().renderPostProcessing=true;
   for(int i=0;i<8;i++){float x=(i%2==0?1:-1)*(7+(i/4)*180),z=24+(i/2%2)*40+(i/4)*90;Car(x,z,i);}
@@ -97,7 +99,7 @@ public static class UrpWorldBuilder {
   for(int z=0;z<256;z++)for(int x=0;x<256;x++){float wx=x*4-512,wz=z*4-512;float r=1-Mathf.SmoothStep(0,1,Mathf.Clamp01((RoadDistance(wx,wz)-3)/5));float dirt=(1-r)*Mathf.PerlinNoise(x*.09f,z*.09f)*.55f;mix[z,x,0]=1-r-dirt;mix[z,x,1]=dirt;mix[z,x,2]=r;}
   data.SetAlphamaps(0,0,mix);EditorUtility.SetDirty(data);
   ground=Terrain.CreateTerrainGameObject(data).GetComponent<Terrain>();ground.name="1024m open terrain";ground.transform.position=new Vector3(-512,0,-512);
-  ground.heightmapPixelError=8;ground.basemapDistance=160;string terrainMatPath=Gen+"/TerrainMaterial.mat";var terrainMat=AssetDatabase.LoadAssetAtPath<Material>(terrainMatPath);if(!terrainMat){terrainMat=new Material(Shader.Find("Universal Render Pipeline/Terrain/Lit"));AssetDatabase.CreateAsset(terrainMat,terrainMatPath);}ground.materialTemplate=terrainMat;
+  ground.heightmapPixelError=10;ground.basemapDistance=140;ground.detailObjectDistance=65;string terrainMatPath=Gen+"/TerrainMaterial.mat";var terrainMat=AssetDatabase.LoadAssetAtPath<Material>(terrainMatPath);if(!terrainMat){terrainMat=new Material(Shader.Find("Universal Render Pipeline/Terrain/Lit"));AssetDatabase.CreateAsset(terrainMat,terrainMatPath);}ground.materialTemplate=terrainMat;
  }
  static void CreateLight(){
   var sun=new GameObject("Sun").AddComponent<Light>();sun.type=LightType.Directional;sun.color=new Color(1,.93f,.82f);sun.intensity=1.65f;sun.shadowStrength=.72f;sun.shadows=LightShadows.Soft;sun.transform.rotation=Quaternion.Euler(48,-34,0);RenderSettings.sun=sun;
@@ -144,6 +146,9 @@ public static class UrpWorldBuilder {
   var walk=clips.FirstOrDefault(c=>c.name.ToLowerInvariant().Contains("aim_run"))??clips.FirstOrDefault(c=>c.name.ToLowerInvariant().Contains("walk")||c.name.ToLowerInvariant().Contains("run"));
   if(!idle&&!walk){Debug.LogWarning("No recognised animation clips for "+key);return;}
   idle=idle?idle:walk;walk=walk?walk:idle;
+  var driver=art.AddComponent<WorldLocomotion>();
+  if(idle.legacy&&walk.legacy){var legacy=art.GetComponentInChildren<Animation>();if(!legacy&&art.transform.childCount>0)legacy=art.transform.GetChild(0).gameObject.AddComponent<Animation>();if(legacy){legacy.AddClip(idle,"RA_Idle");legacy.AddClip(walk,"RA_Move");legacy["RA_Idle"].wrapMode=WrapMode.Loop;legacy["RA_Move"].wrapMode=WrapMode.Loop;legacy.playAutomatically=false;driver.legacy=legacy;driver.idleName="RA_Idle";driver.moveName="RA_Move";}return;}
+  if(idle.legacy||walk.legacy){Debug.LogWarning("Mixed animation import modes: "+key);return;}
   string cp=Gen+"/"+key+"-Locomotion.controller";
   var controller=AssetDatabase.LoadAssetAtPath<AnimatorController>(cp);
   if(!controller){
@@ -153,7 +158,7 @@ public static class UrpWorldBuilder {
    var back=m.AddTransition(a);back.hasExitTime=false;back.duration=.12f;back.AddCondition(AnimatorConditionMode.IfNot,0,"Moving");
   }
   var animator=art.GetComponentInChildren<Animator>();if(!animator&&art.transform.childCount>0)animator=art.transform.GetChild(0).gameObject.AddComponent<Animator>();
-  if(animator){animator.runtimeAnimatorController=controller;animator.applyRootMotion=false;}
+  if(animator){animator.runtimeAnimatorController=controller;animator.applyRootMotion=false;driver.animator=animator;}
  }
  static void House(float x,float z,int index){
   var g=new GameObject("Village house "+index);g.transform.position=new Vector3(x,H(x,z),z);float w=7+index%3,d=8,h=index%3==0?5.5f:3.3f;
