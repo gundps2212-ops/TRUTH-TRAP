@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace TruthTrap.OpenWorld {
 [RequireComponent(typeof(CharacterController))]
@@ -7,13 +8,19 @@ public sealed class WorldPlayer : MonoBehaviour {
  public float walk=5, run=8; public float sensitivity=2.2f;
  CharacterController cc; Animator animationDriver; WorldLocomotion locomotion; public Transform weaponVisual; public int ammo=30,reserve=180; int zoomIndex=0; bool aiming,firstPerson; float reloadTime; Vector3 planar; readonly int[] zooms={2,4,8}; float yaw,pitch=6,vertical,cooldown; WorldVehicle vehicle;
  public bool Alive=>health>0;
+ public bool PracticeMode{get;private set;} public int Kills{get;private set;}
+ float protectedUntil,nextDamage; bool fullMap,restarting;
+ public void RegisterKill(){Kills++;}
+ void RestartMission(){if(restarting)return;var current=SceneManager.GetActiveScene();if(current.buildIndex>=0){restarting=true;SceneManager.LoadScene(current.buildIndex);}else Debug.LogWarning("Add OpenWorld to the active Build Profile scene list before restarting.");}
  public WorldVehicle Vehicle=>vehicle;
  void Awake(){cc=GetComponent<CharacterController>();yaw=transform.eulerAngles.y;}
- void Start(){if(visual){animationDriver=visual.GetComponentInChildren<Animator>();locomotion=visual.GetComponent<WorldLocomotion>();}Cursor.lockState=CursorLockMode.Locked;Cursor.visible=false;}
+ void Start(){protectedUntil=Time.time+15;health=100;if(visual){animationDriver=visual.GetComponentInChildren<Animator>();locomotion=visual.GetComponent<WorldLocomotion>();}Cursor.lockState=CursorLockMode.Locked;Cursor.visible=false;}
  void Update(){
   if(Input.GetKeyDown(KeyCode.Escape)){Cursor.lockState=CursorLockMode.None;Cursor.visible=true;}
   if(Input.GetMouseButtonDown(0)&&Cursor.lockState!=CursorLockMode.Locked){Cursor.lockState=CursorLockMode.Locked;Cursor.visible=false;return;}
-  if(!Alive){if(vehicle){vehicle.Driver=null;}return;}
+  if(!Alive){if(vehicle){vehicle.Driver=null;}if(locomotion)locomotion.SetMoving(false);if(Input.GetKeyDown(KeyCode.Return))RestartMission();return;}
+  if(Input.GetKeyDown(KeyCode.F6))PracticeMode=!PracticeMode;
+  if(Input.GetKeyDown(KeyCode.M))fullMap=!fullMap;
   if(Input.GetKeyDown(KeyCode.E)){if(vehicle)Exit();else EnterNearest();}
   if(!vehicle){if(Input.GetMouseButtonDown(1)||Input.GetKeyDown(KeyCode.Q))aiming=!aiming;if(Input.GetKeyDown(KeyCode.Z))zoomIndex=(zoomIndex+1)%zooms.Length;if(Input.GetKeyDown(KeyCode.V))firstPerson=!firstPerson;if(Input.GetKeyDown(KeyCode.R)&&ammo<30&&reserve>0&&reloadTime<=0)reloadTime=1.6f;}
   if(visual&&!vehicle)visual.gameObject.SetActive(!aiming&&!firstPerson);
@@ -57,7 +64,7 @@ public sealed class WorldPlayer : MonoBehaviour {
    car.Driver=null;vehicle=null;transform.position=p;yaw=car.transform.eulerAngles.y;transform.rotation=Quaternion.Euler(0,yaw,0);cc.enabled=true;if(visual)visual.gameObject.SetActive(true);return;
   }
  }
- public void Hurt(float amount){health=Mathf.Max(0,health-amount);}
+ public void Hurt(float amount){if(!Alive||PracticeMode||Time.time<protectedUntil||Time.time<nextDamage)return;nextDamage=Time.time+.65f;health=Mathf.Max(0,health-amount);if(!Alive){aiming=false;Cursor.lockState=CursorLockMode.None;Cursor.visible=true;}}
  void LateUpdate(){
   if(!view)return;
   Vector3 focus,goal;
@@ -72,12 +79,33 @@ public sealed class WorldPlayer : MonoBehaviour {
   view.transform.position=Vector3.Lerp(view.transform.position,goal,1-Mathf.Exp(-Time.deltaTime*12));
   view.transform.rotation=vehicle?Quaternion.LookRotation(focus+vehicle.transform.forward*4-view.transform.position):Quaternion.Euler(pitch,yaw,0);
  }
+ void RectFill(Rect r,Color color){var old=GUI.color;GUI.color=color;GUI.DrawTexture(r,Texture2D.whiteTexture);GUI.color=old;}
+ void DrawMap(Rect r,float radius,bool entire){
+  RectFill(r,new Color(.045f,.09f,.12f,.91f));
+  float scale=r.width/(2*radius);Vector3 center=entire?Vector3.zero:transform.position;
+  Vector2 Point(Vector3 p){return new Vector2(r.center.x+(p.x-center.x)*scale,r.center.y-(p.z-center.z)*scale);}
+  foreach(float road in new[]{-180f,0f,180f}){
+   var v=Point(new Vector3(road,0,0));var h=Point(new Vector3(0,0,road));
+   if(v.x>=r.x&&v.x<=r.xMax)RectFill(new Rect(v.x-1,r.y,2,r.height),new Color(.52f,.58f,.61f,.5f));
+   if(h.y>=r.y&&h.y<=r.yMax)RectFill(new Rect(r.x,h.y-1,r.width,2),new Color(.52f,.58f,.61f,.5f));
+  }
+  foreach(var bot in WorldRobot.Active){if(!bot)continue;Vector2 q=Point(bot.transform.position);if(r.Contains(q))RectFill(new Rect(q.x-2,q.y-2,4,4),new Color(1,.25f,.19f));}
+  foreach(var car in WorldVehicle.Active){if(!car)continue;Vector2 q=Point(car.transform.position);if(r.Contains(q))RectFill(new Rect(q.x-3,q.y-3,6,6),new Color(.26f,.79f,1));}
+  var p=Point(transform.position);if(r.Contains(p))RectFill(new Rect(p.x-4,p.y-4,8,8),new Color(1,.86f,.25f));
+  GUI.Label(new Rect(r.x+6,r.y+3,r.width-12,25),entire?"OPEN WORLD / M":"RADAR / M");
+ }
  void OnGUI(){
-  GUI.Box(new Rect(18,18,220,72),"ROBOT APOCALYPSE • URP\nHEALTH "+Mathf.CeilToInt(health));
-  if(!Alive){GUI.Box(new Rect(Screen.width/2-110,Screen.height/2-30,220,60),"MISSION FAILED");return;}
+  RectFill(new Rect(18,18,235,82),new Color(.04f,.08f,.11f,.86f));
+  GUI.Label(new Rect(28,23,225,24),"ROBOT APOCALYPSE  /  KILLS "+Kills);
+  GUI.Label(new Rect(28,47,225,22),"HEALTH "+Mathf.CeilToInt(health)+" / 100");
+  RectFill(new Rect(28,74,215,12),new Color(.20f,.24f,.27f));RectFill(new Rect(28,74,215*Mathf.Clamp01(health/100),12),new Color(.38f,.8f,.28f));
+  if(!Alive){RectFill(new Rect(0,0,Screen.width,Screen.height),new Color(0,0,0,.45f));GUI.Box(new Rect(Screen.width/2-150,Screen.height/2-65,300,130),"MISSION FAILED");if(GUI.Button(new Rect(Screen.width/2-100,Screen.height/2,200,38),"RESTART / ENTER"))RestartMission();return;}
+  if(PracticeMode||Time.time<protectedUntil)GUI.Label(new Rect(28,105,300,26),PracticeMode?"PRACTICE MODE / F6":"SPAWN PROTECTION "+Mathf.CeilToInt(protectedUntil-Time.time)+"s");
+  if(!aiming&&!fullMap)DrawMap(new Rect(Screen.width-162,88,144,144),80,false);
   if(aiming&&!vehicle){float r=Mathf.Min(Screen.width,Screen.height)*.40f;float x=Screen.width/2f,y=Screen.height/2f;var old=GUI.color;GUI.color=new Color(0,0,0,.92f);GUI.DrawTexture(new Rect(0,0,x-r,Screen.height),Texture2D.whiteTexture);GUI.DrawTexture(new Rect(x+r,0,Screen.width-x-r,Screen.height),Texture2D.whiteTexture);GUI.DrawTexture(new Rect(x-r,0,2*r,y-r),Texture2D.whiteTexture);GUI.DrawTexture(new Rect(x-r,y+r,2*r,Screen.height-y-r),Texture2D.whiteTexture);GUI.color=Color.black;GUI.DrawTexture(new Rect(x-r,y,2*r,2),Texture2D.whiteTexture);GUI.DrawTexture(new Rect(x,y-r,2,2*r),Texture2D.whiteTexture);GUI.color=old;GUI.Label(new Rect(x+12,y+10,100,24),zooms[zoomIndex]+"x");}else GUI.Label(new Rect(Screen.width/2-7,Screen.height/2-12,20,24),"+");
-  GUI.Box(new Rect(Screen.width-205,18,187,62),reloadTime>0?"RELOADING":"AR  "+ammo+" / "+reserve+"\\nR reload • Z zoom");
-  GUI.Box(new Rect(18,Screen.height-76,Mathf.Min(600,Screen.width-36),54),vehicle?"WASD drive | Space brake | E exit • "+Mathf.RoundToInt(vehicle.Speed*3.6f)+" km/h":"WASD | LMB fire | RMB/Q scope | Z zoom | V view | E SUV");
+  GUI.Box(new Rect(Screen.width-205,18,187,62),reloadTime>0?"RELOADING":"AR  "+ammo+" / "+reserve+"\nR reload • Z zoom");
+  if(fullMap){float size=Mathf.Min(Screen.width,Screen.height)*.72f;DrawMap(new Rect((Screen.width-size)/2,(Screen.height-size)/2,size,size),512,true);}
+  GUI.Box(new Rect(18,Screen.height-76,Mathf.Min(720,Screen.width-36),54),vehicle?"WASD drive | Space brake | E exit • "+Mathf.RoundToInt(vehicle.Speed*3.6f)+" km/h":"WASD | LMB fire | RMB/Q scope | Z zoom | V view | E SUV | F6 practice");
  }
 }
 }
