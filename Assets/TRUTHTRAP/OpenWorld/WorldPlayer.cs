@@ -13,7 +13,7 @@ public sealed class WorldPlayer : MonoBehaviour {
  void Update(){
   if(Input.GetKeyDown(KeyCode.Escape)){Cursor.lockState=CursorLockMode.None;Cursor.visible=true;}
   if(Input.GetMouseButtonDown(0)&&Cursor.lockState!=CursorLockMode.Locked){Cursor.lockState=CursorLockMode.Locked;Cursor.visible=false;return;}
-  if(!Alive){if(vehicle)Exit();return;}
+  if(!Alive){if(vehicle){vehicle.Driver=null;}return;}
   if(Input.GetKeyDown(KeyCode.E)){if(vehicle)Exit();else EnterNearest();}
   if(vehicle){transform.position=vehicle.transform.position+Vector3.up;return;}
   if(Cursor.lockState==CursorLockMode.Locked){yaw+=Input.GetAxis("Mouse X")*sensitivity;pitch=Mathf.Clamp(pitch-Input.GetAxis("Mouse Y")*sensitivity,-20,55);}
@@ -61,7 +61,7 @@ public sealed class WorldPlayer : MonoBehaviour {
    goal=focus+delta.normalized*Mathf.Max(.25f,hit.distance-.15f);break;
   }
   view.transform.position=Vector3.Lerp(view.transform.position,goal,1-Mathf.Exp(-Time.deltaTime*12));
-  view.transform.rotation=Quaternion.LookRotation(focus-view.transform.position);
+  view.transform.rotation=vehicle?Quaternion.LookRotation(focus+vehicle.transform.forward*4-view.transform.position):Quaternion.Euler(pitch,yaw,0);
  }
  void OnGUI(){
   GUI.Box(new Rect(18,18,220,72),"ROBOT APOCALYPSE • URP\nHEALTH "+Mathf.CeilToInt(health));
