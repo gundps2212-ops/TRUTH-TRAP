@@ -1,6 +1,8 @@
 #if UNITY_EDITOR
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using UnityEditor.Animations;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -98,14 +100,15 @@ public static class UrpWorldBuilder {
   ground.heightmapPixelError=8;ground.basemapDistance=160;string terrainMatPath=Gen+"/TerrainMaterial.mat";var terrainMat=AssetDatabase.LoadAssetAtPath<Material>(terrainMatPath);if(!terrainMat){terrainMat=new Material(Shader.Find("Universal Render Pipeline/Terrain/Lit"));AssetDatabase.CreateAsset(terrainMat,terrainMatPath);}ground.materialTemplate=terrainMat;
  }
  static void CreateLight(){
-  var sun=new GameObject("Sun").AddComponent<Light>();sun.type=LightType.Directional;sun.color=new Color(1,.93f,.82f);sun.intensity=1.25f;sun.shadows=LightShadows.Soft;sun.transform.rotation=Quaternion.Euler(48,-34,0);RenderSettings.sun=sun;
-  RenderSettings.ambientMode=AmbientMode.Trilight;RenderSettings.ambientSkyColor=new Color(.50f,.60f,.75f);RenderSettings.ambientEquatorColor=new Color(.36f,.40f,.38f);RenderSettings.ambientGroundColor=new Color(.22f,.22f,.19f);
+  var sun=new GameObject("Sun").AddComponent<Light>();sun.type=LightType.Directional;sun.color=new Color(1,.93f,.82f);sun.intensity=1.65f;sun.shadowStrength=.72f;sun.shadows=LightShadows.Soft;sun.transform.rotation=Quaternion.Euler(48,-34,0);RenderSettings.sun=sun;
+  RenderSettings.ambientMode=AmbientMode.Flat;RenderSettings.ambientLight=new Color(.62f,.65f,.69f);
+  var fill=new GameObject("Soft daylight fill").AddComponent<Light>();fill.type=LightType.Directional;fill.color=new Color(.72f,.83f,1);fill.intensity=.38f;fill.shadows=LightShadows.None;fill.transform.rotation=Quaternion.Euler(36,145,0);
   var skyShader=Shader.Find("Skybox/Procedural");if(skyShader){var sky=AssetDatabase.LoadAssetAtPath<Material>(Gen+"/Sky.mat");if(!sky){sky=new Material(skyShader);AssetDatabase.CreateAsset(sky,Gen+"/Sky.mat");}sky.SetFloat("_AtmosphereThickness",1.1f);RenderSettings.skybox=sky;EditorUtility.SetDirty(sky);}
   RenderSettings.fog=true;RenderSettings.fogColor=new Color(.62f,.72f,.79f);RenderSettings.fogMode=FogMode.ExponentialSquared;RenderSettings.fogDensity=.0015f;
   string p=Gen+"/WorldVolume.asset";var profile=AssetDatabase.LoadAssetAtPath<VolumeProfile>(p);
   if(!profile){profile=ScriptableObject.CreateInstance<VolumeProfile>();AssetDatabase.CreateAsset(profile,p);}
   if(!profile.TryGet<Tonemapping>(out var tone))tone=profile.Add<Tonemapping>(true);tone.mode.Override(TonemappingMode.ACES);
-  if(!profile.TryGet<ColorAdjustments>(out var colors))colors=profile.Add<ColorAdjustments>(true);colors.contrast.Override(9);colors.saturation.Override(7);
+  if(!profile.TryGet<ColorAdjustments>(out var colors))colors=profile.Add<ColorAdjustments>(true);colors.postExposure.Override(.35f);colors.contrast.Override(4);colors.saturation.Override(8);
   if(!profile.TryGet<Bloom>(out var bloom))bloom=profile.Add<Bloom>(true);bloom.intensity.Override(.12f);bloom.threshold.Override(1.2f);
   foreach(var component in profile.components){if(!AssetDatabase.Contains(component))AssetDatabase.AddObjectToAsset(component,profile);EditorUtility.SetDirty(component);}
   var volume=new GameObject("Global color grading").AddComponent<Volume>();volume.isGlobal=true;volume.sharedProfile=profile;EditorUtility.SetDirty(profile);
@@ -131,8 +134,26 @@ public static class UrpWorldBuilder {
   child.transform.position+=wrapper.transform.position-new Vector3(b.center.x,b.min.y,b.center.z);return wrapper;
  }
  static GameObject Visual(string key,Transform p,float h,PrimitiveType fallback,Material m){
-  var art=ArtModel(key,p,new Vector3(0,-.95f,0),h,true);if(art)return art;
+  var art=ArtModel(key,p,new Vector3(0,-.95f,0),h,true);if(art){ConfigureAnimation(key,art);return art;}
   return Piece("PLACEHOLDER "+key,p,Vector3.zero,new Vector3(.65f,h/2,.65f),m,fallback,false);
+ }
+ static void ConfigureAnimation(string key,GameObject art){
+  string path=Art+"/Models/"+key+".glb";if(!File.Exists(path))return;
+  var clips=AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>().Where(c=>!c.name.StartsWith("__preview__")).ToArray();
+  var idle=clips.FirstOrDefault(c=>c.name.ToLowerInvariant().Contains("aim_idle"))??clips.FirstOrDefault(c=>c.name.ToLowerInvariant().Contains("idle")||c.name.ToLowerInvariant().Contains("sentinel"));
+  var walk=clips.FirstOrDefault(c=>c.name.ToLowerInvariant().Contains("aim_run"))??clips.FirstOrDefault(c=>c.name.ToLowerInvariant().Contains("walk")||c.name.ToLowerInvariant().Contains("run"));
+  if(!idle&&!walk){Debug.LogWarning("No recognised animation clips for "+key);return;}
+  idle=idle?idle:walk;walk=walk?walk:idle;
+  string cp=Gen+"/"+key+"-Locomotion.controller";
+  var controller=AssetDatabase.LoadAssetAtPath<AnimatorController>(cp);
+  if(!controller){
+   controller=AnimatorController.CreateAnimatorControllerAtPath(cp);controller.AddParameter("Moving",AnimatorControllerParameterType.Bool);
+   var sm=controller.layers[0].stateMachine;var a=sm.AddState("Idle");a.motion=idle;var m=sm.AddState("Move");m.motion=walk;sm.defaultState=a;
+   var t=a.AddTransition(m);t.hasExitTime=false;t.duration=.12f;t.AddCondition(AnimatorConditionMode.If,0,"Moving");
+   var back=m.AddTransition(a);back.hasExitTime=false;back.duration=.12f;back.AddCondition(AnimatorConditionMode.IfNot,0,"Moving");
+  }
+  var animator=art.GetComponentInChildren<Animator>();if(!animator&&art.transform.childCount>0)animator=art.transform.GetChild(0).gameObject.AddComponent<Animator>();
+  if(animator){animator.runtimeAnimatorController=controller;animator.applyRootMotion=false;}
  }
  static void House(float x,float z,int index){
   var g=new GameObject("Village house "+index);g.transform.position=new Vector3(x,H(x,z),z);float w=7+index%3,d=8,h=index%3==0?5.5f:3.3f;
