@@ -119,7 +119,7 @@ public static class UrpWorldBuilder {
   var v=new List<Vector3>();var uv=new List<Vector2>();var tri=new List<int>();Vector3 right=Vector3.Cross(Vector3.up,axis);
   int n=length/4;for(int i=0;i<=n;i++){var p=center+axis*(-length/2f+i*4);for(int j=0;j<2;j++){var q=p+right*((j-.5f)*width);q.y=H(q.x,q.z)+.055f;v.Add(q);uv.Add(new Vector2(j*width/5,i*4/5f));}if(i<n){int k=i*2;tri.AddRange(new[]{k,k+2,k+1,k+1,k+2,k+3});}}
   var mesh=new Mesh();mesh.SetVertices(v);mesh.SetUVs(0,uv);mesh.SetTriangles(tri,0);mesh.RecalculateNormals();var go=new GameObject("Conforming road");go.AddComponent<MeshFilter>().sharedMesh=mesh;go.AddComponent<MeshRenderer>().sharedMaterial=asphalt;
-  string p=AssetDatabase.GenerateUniqueAssetPath(Gen+"/Road.asset");AssetDatabase.CreateAsset(mesh,p);
+  string roadAssetPath=AssetDatabase.GenerateUniqueAssetPath(Gen+"/Road.asset");AssetDatabase.CreateAsset(mesh,roadAssetPath);
  }
  static GameObject ArtModel(string key,Transform parent,Vector3 position,float size,bool height){
   GameObject asset=null;foreach(string ext in new[]{".prefab",".glb",".fbx"}){asset=AssetDatabase.LoadAssetAtPath<GameObject>(Art+"/Models/"+key+ext);if(asset)break;}if(!asset)return null;
