@@ -22,8 +22,8 @@ public static class UrpWorldBuilder {
  static float H(float x,float z)=>ground.SampleHeight(new Vector3(x,0,z))+ground.transform.position.y;
  [MenuItem("ROBOT APOCALYPSE/Build URP Open World")]
  public static void Build(){
-  if(!(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset)){EditorUtility.DisplayDialog("URP required","Open this source in a Universal 3D (URP) project before building.","OK");return;}
-  if(!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())return;
+  if(!(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset)){if(Application.isBatchMode)throw new System.InvalidOperationException("URP project required");EditorUtility.DisplayDialog("URP required","Open this source in a Universal 3D (URP) project before building.","OK");return;}
+  if(!Application.isBatchMode&&!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())return;
   rng=new System.Random(405);Directory.CreateDirectory(Gen);AssetDatabase.Refresh();
   var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
   plaster=Mat("Plaster",new Color(.69f,.65f,.55f),0,.35f,"wall");
@@ -62,9 +62,9 @@ public static class UrpWorldBuilder {
    var c=bot.AddComponent<CharacterController>();c.height=1.9f;c.radius=.44f;
    var ai=bot.AddComponent<WorldRobot>();ai.player=human;ai.health=i%6==5?250:100;ai.speed=i%6==1?4.2f:2.8f;ai.visual=Visual(kinds[i%6],bot.transform,i%6==5?2.9f:1.9f,PrimitiveType.Capsule,stone).transform;
   }
-  EditorSceneManager.SaveScene(scene,Gen+"/OpenWorld.unity");AssetDatabase.SaveAssets();
+  if(!EditorSceneManager.SaveScene(scene,Gen+"/OpenWorld.unity"))throw new System.InvalidOperationException("Scene save failed");AssetDatabase.SaveAssets();
   var scenes=new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);if(!scenes.Exists(x=>x.path==Gen+"/OpenWorld.unity")){scenes.Add(new EditorBuildSettingsScene(Gen+"/OpenWorld.unity",true));EditorBuildSettings.scenes=scenes.ToArray();}
-  Selection.activeGameObject=player;EditorUtility.DisplayDialog("ROBOT APOCALYPSE","OpenWorld scene saved. Press Play. Imported art is used when present; missing models use placeholders.","OK");
+  Selection.activeGameObject=player;Debug.Log("RA_WORLD_BUILD_COMPLETE");if(!Application.isBatchMode)EditorUtility.DisplayDialog("ROBOT APOCALYPSE","OpenWorld scene saved. Press Play. Imported art is used when present; missing models use placeholders.","OK");
  }
  static float RoadDistance(float x,float z)=>Mathf.Min(Mathf.Abs(x),Mathf.Abs(z),Mathf.Abs(Mathf.Abs(x)-180),Mathf.Abs(Mathf.Abs(z)-180));
  static Texture2D Tex(string name,string kind){
