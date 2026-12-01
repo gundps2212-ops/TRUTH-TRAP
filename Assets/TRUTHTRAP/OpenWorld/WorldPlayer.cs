@@ -5,11 +5,11 @@ namespace TruthTrap.OpenWorld {
 public sealed class WorldPlayer : MonoBehaviour {
  public Camera view; public Transform visual; public float health=100;
  public float walk=5, run=8; public float sensitivity=2.2f;
- CharacterController cc; float yaw,pitch=12,vertical,cooldown; WorldVehicle vehicle;
+ CharacterController cc; Animator animationDriver; float yaw,pitch=6,vertical,cooldown; WorldVehicle vehicle;
  public bool Alive=>health>0;
  public WorldVehicle Vehicle=>vehicle;
  void Awake(){cc=GetComponent<CharacterController>();yaw=transform.eulerAngles.y;}
- void Start(){Cursor.lockState=CursorLockMode.Locked;Cursor.visible=false;}
+ void Start(){if(visual)animationDriver=visual.GetComponentInChildren<Animator>();Cursor.lockState=CursorLockMode.Locked;Cursor.visible=false;}
  void Update(){
   if(Input.GetKeyDown(KeyCode.Escape)){Cursor.lockState=CursorLockMode.None;Cursor.visible=true;}
   if(Input.GetMouseButtonDown(0)&&Cursor.lockState!=CursorLockMode.Locked){Cursor.lockState=CursorLockMode.Locked;Cursor.visible=false;return;}
@@ -20,6 +20,7 @@ public sealed class WorldPlayer : MonoBehaviour {
   transform.rotation=Quaternion.Euler(0,yaw,0);
   Vector3 motion=transform.forward*Input.GetAxisRaw("Vertical")+transform.right*Input.GetAxisRaw("Horizontal");
   if(cc.isGrounded){vertical=-2;if(Input.GetKeyDown(KeyCode.Space))vertical=5;}else vertical-=20*Time.deltaTime;
+  if(animationDriver&&animationDriver.runtimeAnimatorController){foreach(var parameter in animationDriver.parameters)if(parameter.name=="Moving"&&parameter.type==AnimatorControllerParameterType.Bool){animationDriver.SetBool("Moving",motion.sqrMagnitude>.01f);break;}}
   cc.Move((motion.normalized*(Input.GetKey(KeyCode.LeftShift)?run:walk)+Vector3.up*vertical)*Time.deltaTime);
   cooldown-=Time.deltaTime;
   if(Input.GetMouseButton(0)&&cooldown<=0&&Cursor.lockState==CursorLockMode.Locked){cooldown=.14f;Fire();}
@@ -54,7 +55,7 @@ public sealed class WorldPlayer : MonoBehaviour {
   if(!view)return;
   Vector3 focus,goal;
   if(vehicle){Transform t=vehicle.transform;focus=t.position+Vector3.up*1.6f;goal=focus-t.forward*7+Vector3.up*2.6f;}
-  else {focus=transform.position+Vector3.up*.65f;goal=focus+Quaternion.Euler(pitch,yaw,0)*new Vector3(.8f,.4f,-4.5f);}
+  else {focus=transform.position+Vector3.up*.65f;goal=focus+Quaternion.Euler(pitch,yaw,0)*new Vector3(.7f,.25f,-3.4f);}
   Vector3 delta=goal-focus;
   foreach(var hit in Sorted(Physics.SphereCastAll(focus,.25f,delta.normalized,delta.magnitude,~0,QueryTriggerInteraction.Ignore))){
    if(hit.transform.IsChildOf(transform)||(vehicle&&hit.transform.IsChildOf(vehicle.transform)))continue;
