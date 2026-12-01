@@ -95,18 +95,19 @@ public static class UrpWorldBuilder {
   for(int z=0;z<256;z++)for(int x=0;x<256;x++){float wx=x*4-512,wz=z*4-512;float r=1-Mathf.SmoothStep(0,1,Mathf.Clamp01((RoadDistance(wx,wz)-3)/5));float dirt=(1-r)*Mathf.PerlinNoise(x*.09f,z*.09f)*.55f;mix[z,x,0]=1-r-dirt;mix[z,x,1]=dirt;mix[z,x,2]=r;}
   data.SetAlphamaps(0,0,mix);EditorUtility.SetDirty(data);
   ground=Terrain.CreateTerrainGameObject(data).GetComponent<Terrain>();ground.name="1024m open terrain";ground.transform.position=new Vector3(-512,0,-512);
-  ground.heightmapPixelError=8;ground.basemapDistance=160;ground.materialTemplate=new Material(Shader.Find("Universal Render Pipeline/Terrain/Lit"));
+  ground.heightmapPixelError=8;ground.basemapDistance=160;string terrainMatPath=Gen+"/TerrainMaterial.mat";var terrainMat=AssetDatabase.LoadAssetAtPath<Material>(terrainMatPath);if(!terrainMat){terrainMat=new Material(Shader.Find("Universal Render Pipeline/Terrain/Lit"));AssetDatabase.CreateAsset(terrainMat,terrainMatPath);}ground.materialTemplate=terrainMat;
  }
  static void CreateLight(){
   var sun=new GameObject("Sun").AddComponent<Light>();sun.type=LightType.Directional;sun.color=new Color(1,.93f,.82f);sun.intensity=1.25f;sun.shadows=LightShadows.Soft;sun.transform.rotation=Quaternion.Euler(48,-34,0);RenderSettings.sun=sun;
   RenderSettings.ambientMode=AmbientMode.Trilight;RenderSettings.ambientSkyColor=new Color(.50f,.60f,.75f);RenderSettings.ambientEquatorColor=new Color(.36f,.40f,.38f);RenderSettings.ambientGroundColor=new Color(.22f,.22f,.19f);
-  var sky=Mat("Sky placeholder",Color.white,0,0,null);var skyShader=Shader.Find("Skybox/Procedural");if(skyShader){sky.shader=skyShader;sky.SetFloat("_AtmosphereThickness",1.1f);RenderSettings.skybox=sky;EditorUtility.SetDirty(sky);}
+  var skyShader=Shader.Find("Skybox/Procedural");if(skyShader){var sky=AssetDatabase.LoadAssetAtPath<Material>(Gen+"/Sky.mat");if(!sky){sky=new Material(skyShader);AssetDatabase.CreateAsset(sky,Gen+"/Sky.mat");}sky.SetFloat("_AtmosphereThickness",1.1f);RenderSettings.skybox=sky;EditorUtility.SetDirty(sky);}
   RenderSettings.fog=true;RenderSettings.fogColor=new Color(.62f,.72f,.79f);RenderSettings.fogMode=FogMode.ExponentialSquared;RenderSettings.fogDensity=.0015f;
   string p=Gen+"/WorldVolume.asset";var profile=AssetDatabase.LoadAssetAtPath<VolumeProfile>(p);
   if(!profile){profile=ScriptableObject.CreateInstance<VolumeProfile>();AssetDatabase.CreateAsset(profile,p);}
   if(!profile.TryGet<Tonemapping>(out var tone))tone=profile.Add<Tonemapping>(true);tone.mode.Override(TonemappingMode.ACES);
   if(!profile.TryGet<ColorAdjustments>(out var colors))colors=profile.Add<ColorAdjustments>(true);colors.contrast.Override(9);colors.saturation.Override(7);
   if(!profile.TryGet<Bloom>(out var bloom))bloom=profile.Add<Bloom>(true);bloom.intensity.Override(.12f);bloom.threshold.Override(1.2f);
+  foreach(var component in profile.components){if(!AssetDatabase.Contains(component))AssetDatabase.AddObjectToAsset(component,profile);EditorUtility.SetDirty(component);}
   var volume=new GameObject("Global color grading").AddComponent<Volume>();volume.isGlobal=true;volume.sharedProfile=profile;EditorUtility.SetDirty(profile);
   QualitySettings.shadowDistance=90;QualitySettings.vSyncCount=0;
  }
@@ -139,8 +140,8 @@ public static class UrpWorldBuilder {
   if(imported){var c=g.AddComponent<BoxCollider>();c.size=new Vector3(w,h,d);c.center=new Vector3(0,h/2,0);return;}
   Piece("Walls",g.transform,new Vector3(0,h/2,0),new Vector3(w,h,d),plaster);
   foreach(int sign in new[]{-1,1}){var r=Piece("Sloping roof",g.transform,new Vector3(sign*w/4,h+.65f,0),new Vector3(w*.55f,.15f,d+.5f),roof);r.transform.localRotation=Quaternion.Euler(0,0,-sign*19);}
-  Piece("Door",g.transform,new Vector3(0,1.1f,-d/2-.03f),new Vector3(1.05f,2.2f,.08f),wood,false);
-  for(float y=1.65f;y<h-.3f;y+=2.65f)foreach(int sign in new[]{-1,1}){Piece("Window",g.transform,new Vector3(sign*w*.27f,y,-d/2-.04f),new Vector3(1.25f,1.3f,.08f),glass,false);Piece("Sill",g.transform,new Vector3(sign*w*.27f,y-.7f,-d/2-.1f),new Vector3(1.4f,.14f,.22f),stone,false);}
+  Piece("Door",g.transform,new Vector3(0,1.1f,-d/2-.03f),new Vector3(1.05f,2.2f,.08f),wood,PrimitiveType.Cube,false);
+  for(float y=1.65f;y<h-.3f;y+=2.65f)foreach(int sign in new[]{-1,1}){Piece("Window",g.transform,new Vector3(sign*w*.27f,y,-d/2-.04f),new Vector3(1.25f,1.3f,.08f),glass,PrimitiveType.Cube,false);Piece("Sill",g.transform,new Vector3(sign*w*.27f,y-.7f,-d/2-.1f),new Vector3(1.4f,.14f,.22f),stone,PrimitiveType.Cube,false);}
   g.isStatic=true;
  }
  static void Nature(float x,float z,int i){
@@ -148,7 +149,7 @@ public static class UrpWorldBuilder {
   var tree=ArtModel("tree"+(i%3+1),null,pos,h,true);
   if(tree){var c=tree.AddComponent<CapsuleCollider>();c.height=h*.65f;c.radius=.35f;c.center=new Vector3(0,c.height/2,0);tree.isStatic=true;return;}
   var trunk=Piece("Tree trunk",null,pos+Vector3.up*h*.3f,new Vector3(.42f,h*.3f,.42f),wood,PrimitiveType.Cylinder);
-  var green=Mat("Foliage",new Color(.20f,.36f,.13f),0,.15f,null);
+  var green=AssetDatabase.LoadAssetAtPath<Material>(Gen+"/Foliage.mat");if(!green)green=Mat("Foliage",new Color(.20f,.36f,.13f),0,.15f,null);
   Piece("Tree crown",null,pos+Vector3.up*h*.7f,new Vector3(h*.6f,h*.75f,h*.6f),green,PrimitiveType.Sphere,false);trunk.isStatic=true;
  }
  static void Car(float x,float z,int index){
